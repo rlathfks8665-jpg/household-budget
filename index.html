@@ -107,6 +107,16 @@ main{padding:4px 16px 0;max-width:1080px;margin:0 auto;}
 .tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 6px;border-radius:6px;margin-right:4px;background:#eff6ff;color:#3b82f6;}
 .tag.bank{background:#fff7ed;color:#c2410c;}
 .dday{font-size:12px;font-weight:700;color:var(--blue);min-width:44px;}
+.living{background:var(--card);border-radius:20px;padding:18px 18px 16px;margin-bottom:12px;border:2px solid #fde68a;}
+.living-top{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;}
+.living-l{font-size:14px;color:var(--sub);font-weight:600;}
+.living-v{font-size:30px;font-weight:800;letter-spacing:-.03em;margin-top:2px;}
+.living-v.neg{color:var(--red);}
+.living-day{text-align:right;font-size:13px;color:var(--sub);}
+.living-day b{display:block;font-size:18px;color:var(--text);font-weight:800;}
+.living-bar{height:10px;border-radius:999px;background:#f1f2f4;overflow:hidden;margin:14px 0 8px;}
+.living-bar div{height:100%;background:#facc15;border-radius:999px;}
+.living-s{font-size:13px;color:var(--sub);display:flex;justify-content:space-between;margin-bottom:12px;}
 .acct{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;}
 .acct:last-child{margin-bottom:0;}
 .acct.none{border-style:dashed;background:#fafbfc;}
@@ -392,6 +402,44 @@ function accountCard(){
     ${real.length>1?`<div class="sum-line"><span>정해진 곳 합계</span><b class="num">${won(totalAll)}</b></div>`:''}
   </div>`;
 }
+// 생활비: 카카오뱅크 잔액만 적으면 이번 달 남은 생활비가 보여요
+const livingKey=()=>'living:'+ymKey(Y,M);
+function livingBudget(){
+  const it=items.find(i=>i.kind!=='income'&&i.name==='생활비');
+  return it?{amount:it.amount,bank:it.bank||'생활비 통장'}:null;
+}
+function livingCard(){
+  const lb=livingBudget();if(!lb)return '';
+  const rec=cards[livingKey()];const bal=rec?rec.amount:null;
+  const today0=new Date(NOW.getFullYear(),NOW.getMonth(),NOW.getDate());
+  const left=isCurMonth()?Math.round((cycEnd(Y,M)-today0)/864e5)+1:0;
+  const spent=bal===null?null:Math.max(lb.amount-bal,0);
+  const pct=bal===null?0:Math.min(100,spent/lb.amount*100);
+  return `<div class="living">
+    <div class="living-top">
+      <div><div class="living-l">이번 달 생활비 남은 돈</div>
+      <div class="living-v num${bal!==null&&bal<0?' neg':''}">${bal===null?'잔액을 넣어 주세요':won(bal)}</div></div>
+      ${bal!==null&&left>0?`<div class="living-day">하루에<b class="num">${won(Math.max(bal,0)/left)}</b>${left}일 남음</div>`:''}
+    </div>
+    <div class="living-bar"><div style="width:${pct.toFixed(1)}%"></div></div>
+    <div class="living-s"><span>${bal===null?`생활비 ${won(lb.amount)}`:`${won(lb.amount)} 중 <b class="num" style="color:var(--text)">${won(spent)}</b> 씀`}</span><span>${esc(lb.bank)} 기준</span></div>
+    <form class="cardbill" id="living-form">
+      <input inputmode="numeric" id="living-in" placeholder="지금 ${esc(lb.bank)} 잔액" value="${bal!==null?bal.toLocaleString('ko-KR'):''}" />
+      <button type="submit">저장</button>
+    </form>
+  </div>`;
+}
+async function saveLiving(e){
+  e.preventDefault();
+  const v=digits($('living-in').value);const k=livingKey();
+  if(DEMO){cards[k]={year_month:k,amount:v};toast('저장했어요');renderAll();return;}
+  try{
+    const ex=cards[k];
+    const data=ex&&ex.id?await q(sb.from('card_spending').update({amount:v}).eq('id',ex.id).select().single())
+                        :await q(sb.from('card_spending').insert({year_month:k,amount:v}).select().single());
+    cards[k]=data;toast('생활비 잔액을 저장했어요');renderAll();
+  }catch(_){}
+}
 function renderHome(){
   const c=monthCalc();
   const base=Math.max(c.income,c.fixed+c.saving+c.invest+c.spend,1);
@@ -410,6 +458,7 @@ function renderHome(){
 
   $('pg-home').innerHTML=`
   <div class="home-grid"><div>
+    ${livingCard()}
     <div class="hero">
       <div class="hero-l">이번 달에 남은 돈 <span style="opacity:.7">(${cycLabel()})</span></div>
       <div class="hero-v num${c.left<0?' neg':''}">${won(c.left)}</div>
@@ -459,6 +508,7 @@ function renderHome(){
     </div>
   </div></div>`;
   $('cardbill').onsubmit=saveCard;
+  const lf=$('living-form');if(lf){lf.onsubmit=saveLiving;moneyInput($('living-in'));}
   bindRows($('pg-home'));
   $('pg-home').querySelectorAll('[data-acct]').forEach(b=>b.onclick=()=>toggleTransfer(b.dataset.acct));
 }
@@ -795,7 +845,7 @@ async function init(){
 }
 function loadDemo(){
   cats=[['외식','#f87171'],['배달','#fb923c'],['카페','#facc15'],['교통','#34d399'],['생필품','#60a5fa'],['기타','#94a3b8']].map(([name,color],i)=>({id:i+1,name,color,sort:i}));
-  items=[{id:1,kind:'income',name:'월급',amount:2500000,pay_day:10},{id:2,kind:'fixed',name:'월세',amount:500000,pay_day:5,bank:'예시은행'},{id:3,kind:'fixed',name:'통신비',amount:50000,pay_day:20,bank:'예시카드'},{id:4,kind:'saving',name:'적금',amount:300000,pay_day:10,bank:'예시은행'},{id:5,kind:'invest',name:'펀드',amount:200000,pay_day:15}];
+  items=[{id:1,kind:'income',name:'월급',amount:2500000,pay_day:10},{id:2,kind:'fixed',name:'월세',amount:500000,pay_day:5,bank:'예시은행'},{id:3,kind:'fixed',name:'통신비',amount:50000,pay_day:20,bank:'예시카드'},{id:4,kind:'saving',name:'적금',amount:300000,pay_day:10,bank:'예시은행'},{id:5,kind:'invest',name:'펀드',amount:200000,pay_day:15},{id:6,kind:'fixed',name:'생활비',amount:300000,pay_day:null,bank:'예시뱅크'}];
   txs=[];let id=1;const c=['외식','배달','카페','교통','생필품','기타'];
   for(let mm=0;mm<6;mm++){const d=new Date(NOW.getFullYear(),NOW.getMonth()-mm,1);const dim=mm===0?NOW.getDate():new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
     for(let k=0;k<14;k++){const day=1+((k*7+mm*3)%dim);const key=dKey(d.getFullYear(),d.getMonth(),day);const cat=c[(k+mm)%c.length];txs.push({id:id++,date:key,date_key:key,year_month:key.slice(0,7),category:cat,description:cat,amount:(3+((k*13+mm*7)%20))*1000});}}
