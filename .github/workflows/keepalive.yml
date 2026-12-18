@@ -1,0 +1,31 @@
+name: Supabase keep-alive
+
+# 무료 Supabase가 오래 안 쓰면 잠드는 걸 막으려고 3일마다 한 번 깨워요.
+on:
+  schedule:
+    - cron: '17 0 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          curl -s -o /dev/null -w "%{http_code}\n" "https://vplvogkkhdkolyklprrt.supabase.co/rest/v1/categories?select=id&limit=1" \
+            -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZwbHZvZ2traGRrb2x5a2xwcnJ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkwNjkwMzcsImV4cCI6MjEwNDY0NTAzN30.SPhqacESG_sjJ_Gjg8aX9Vi08qT-7dHpqrA0kL1K3ZY" \
+            -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZwbHZvZ2traGRrb2x5a2xwcnJ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkwNjkwMzcsImV4cCI6MjEwNDY0NTAzN30.SPhqacESG_sjJ_Gjg8aX9Vi08qT-7dHpqrA0kL1K3ZY"
+      # GitHub는 60일 동안 저장소에 변화가 없으면 예약 작업을 멈춰서, 한 달에 한 번 기록을 남겨요.
+      - uses: actions/checkout@v4
+      - name: Monthly heartbeat
+        run: |
+          if [ "$(date -u +%d)" -le 03 ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            date -u +%Y-%m-%d > .github/last-keepalive.txt
+            git config user.name "keepalive-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/last-keepalive.txt
+            git diff --cached --quiet || (git commit -m "keep-alive" && git push)
+          fi
