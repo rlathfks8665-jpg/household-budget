@@ -57,6 +57,7 @@ input,select{font-family:inherit;font-size:16px;color:inherit;}
 .month-nav button{width:36px;height:36px;border-radius:10px;font-size:20px;color:var(--sub);display:flex;align-items:center;justify-content:center;}
 .month-nav button:active{background:#e9eaee;}
 .month-title{font-size:19px;font-weight:700;letter-spacing:-.02em;padding:0 4px;min-width:118px;text-align:center;}
+.month-title.cyc{font-size:16px;}
 .today-btn{font-size:13px;font-weight:600;padding:6px 10px;border-radius:999px;background:#fff;border:1px solid var(--line)!important;color:var(--sub);}
 .topbar .spacer{flex:1;}
 .sync{width:8px;height:8px;border-radius:50%;background:var(--muted);transition:background .3s;}
@@ -292,7 +293,7 @@ const WD=['일','월','화','수','목','금','토'];
 let sb=null,user=null;
 let txs=[],cards={},items=[],cats=[];
 const NOW=new Date();
-let Y=NOW.getFullYear(),M=NOW.getMonth();
+let Y=NOW.getFullYear(),M=NOW.getMonth();// 데이터를 받은 뒤 월급 주기에 맞춰 다시 정해요
 let tab='home',listMode='list',selDay=null,statYear=Y;
 
 // ── 도우미 ──
@@ -307,7 +308,21 @@ const todayKey=()=>{const t=new Date();return dKey(t.getFullYear(),t.getMonth(),
 const parseKey=k=>{const [y,m,d]=k.split('-').map(Number);return {y,m:m-1,d};};
 const digits=s=>parseInt(String(s).replace(/[^\d]/g,''),10)||0;
 const catColor=name=>(cats.find(c=>c.name===name)||{}).color||'#94a3b8';
-const isCurMonth=()=>Y===NOW.getFullYear()&&M===NOW.getMonth();
+// 한 달 = 월급날부터 다음 월급날 전날까지 (수입 항목의 날짜 기준, 없으면 1일)
+const payDay=()=>{const i=items.find(x=>x.kind==='income'&&x.pay_day);return i?i.pay_day:1;};
+const dimOf=(y,m)=>new Date(y,m+1,0).getDate();
+const cycStart=(y,m)=>new Date(y,m,Math.min(payDay(),dimOf(y,m)));
+const cycEnd=(y,m)=>{const n=cycStart(y,m+1);n.setDate(n.getDate()-1);return n;};
+const dateKeyOf=d=>dKey(d.getFullYear(),d.getMonth(),d.getDate());
+const cycleOf=d=>{const y=d.getFullYear(),m=d.getMonth();return d>=cycStart(y,m)?{y,m}:(m===0?{y:y-1,m:11}:{y,m:m-1});};
+const curCycle=()=>cycleOf(new Date(NOW.getFullYear(),NOW.getMonth(),NOW.getDate()));
+const isCurMonth=()=>{const c=curCycle();return Y===c.y&&M===c.m;};
+const md=d=>`${d.getMonth()+1}월 ${d.getDate()}일`;
+const cycLabel=(y=Y,m=M)=>payDay()===1?`${y}년 ${m+1}월`:`${md(cycStart(y,m))} ~ ${md(cycEnd(y,m))}`;
+const cycShort=(y=Y,m=M)=>payDay()===1?`${m+1}월`:`${m+1}월 ${cycStart(y,m).getDate()}일~`;
+const cycDays=(y=Y,m=M)=>Math.round((cycEnd(y,m)-cycStart(y,m))/864e5)+1;
+// 매달 n일이 이 주기에서 실제로 며칠인지
+const dayInCycle=(n,y=Y,m=M)=>{const st=cycStart(y,m);let yy=y,mm=m;if(n<st.getDate()){mm=m+1;if(mm>11){mm=0;yy++;}}return new Date(yy,mm,Math.min(n,dimOf(yy,mm)));};
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('on'),2400);}
 function sync(s){$('sync').className='sync'+(s?' '+s:'');}
 
@@ -332,7 +347,8 @@ async function loadAll(){
 const sumKind=k=>items.filter(i=>i.kind===k).reduce((s,i)=>s+i.amount,0);
 function monthCalc(y=Y,m=M){
   const k=ymKey(y,m);
-  const mt=txs.filter(t=>t.year_month===k);
+  const a=dateKeyOf(cycStart(y,m)),b=dateKeyOf(cycEnd(y,m));
+  const mt=txs.filter(t=>t.date_key>=a&&t.date_key<=b);
   const spendTx=mt.reduce((s,t)=>s+t.amount,0);
   const card=(cards[k]||{}).amount||0;
   const income=sumKind('income'),fixed=sumKind('fixed'),saving=sumKind('saving'),invest=sumKind('invest');
@@ -348,10 +364,11 @@ function accountGroups(){
     const k=(i.bank||'').trim()||'__none';
     (g[k]=g[k]||{name:k,items:[],total:0,first:null}).items.push(i);
     g[k].total+=i.amount;
-    if(i.pay_day&&(g[k].first===null||i.pay_day<g[k].first))g[k].first=i.pay_day;
+    if(i.pay_day){const d=dayInCycle(i.pay_day);if(g[k].first===null||d<g[k].first)g[k].first=d;}
   });
-  Object.values(g).forEach(x=>x.items.sort((a,b)=>(a.pay_day||99)-(b.pay_day||99)));
-  return Object.values(g).sort((a,b)=>a.name==='__none'?1:b.name==='__none'?-1:(a.first||99)-(b.first||99));
+  const ord=i=>i.pay_day?dayInCycle(i.pay_day).getTime():9e15;
+  Object.values(g).forEach(x=>x.items.sort((a,b)=>ord(a)-ord(b)));
+  return Object.values(g).sort((a,b)=>a.name==='__none'?1:b.name==='__none'?-1:(a.first?a.first.getTime():9e15)-(b.first?b.first.getTime():9e15));
 }
 const doneKey=()=>'gagyebu-transfer-'+ymKey(Y,M);
 function transferDone(){try{return JSON.parse(localStorage.getItem(doneKey())||'[]');}catch(_){return [];}}
@@ -361,13 +378,13 @@ function accountCard(){
   const done=transferDone();
   const real=gs.filter(x=>x.name!=='__none');const totalAll=real.reduce((s,x)=>s+x.total,0);
   return `<div class="card">
-    <div class="card-h"><div class="card-t">통장·카드별로 넣어둘 돈</div><div class="card-a num">${M+1}월</div></div>
+    <div class="card-h"><div class="card-t">통장·카드별로 넣어둘 돈</div><div class="card-a num">${cycShort()}</div></div>
     ${gs.map(x=>{const none=x.name==='__none';const isDone=!none&&done.includes(x.name);
       return `<div class="acct${none?' none':''}${isDone?' done':''}">
         <div class="acct-h">
           ${none?'':`<button class="acct-check" data-acct="${esc(x.name)}" aria-label="이체 완료 표시">${isDone?'✓':''}</button>`}
           <div style="flex:1;min-width:0"><div class="acct-n">${none?'어디서 나가는지 아직 안 정한 것':esc(x.name)}</div>
-          <div class="acct-s">${none?'설정에서 은행·카드를 정하면 위로 묶여요':(x.first?`<b>${x.first}일 전까지</b> 넣어두기`:'날짜 미정')+` · ${x.items.length}건`}</div></div>
+          <div class="acct-s">${none?'설정에서 은행·카드를 정하면 위로 묶여요':(x.first?`<b>${md(x.first)} 전까지</b> 넣어두기`:'날짜 미정')+` · ${x.items.length}건`}</div></div>
           <div class="acct-v num">${won(x.total)}</div>
         </div>
         <div class="acct-list">${x.items.map(i=>`<span>${i.pay_day?i.pay_day+'일 ':''}${esc(i.name)} ${man(i.amount)}</span>`).join('')}</div>
@@ -379,21 +396,22 @@ function renderHome(){
   const c=monthCalc();
   const base=Math.max(c.income,c.fixed+c.saving+c.invest+c.spend,1);
   const w=v=>(Math.max(v,0)/base*100).toFixed(1)+'%';
-  const dim=new Date(Y,M+1,0).getDate();
-  const elapsed=isCurMonth()?NOW.getDate():(new Date(Y,M,1)<NOW?dim:0);
-  const remain=isCurMonth()?dim-NOW.getDate()+1:0;
+  const dim=cycDays();const today0=new Date(NOW.getFullYear(),NOW.getMonth(),NOW.getDate());
+  const passed=Math.round((today0-cycStart(Y,M))/864e5)+1;
+  const elapsed=isCurMonth()?passed:(cycEnd(Y,M)<today0?dim:0);
+  const remain=isCurMonth()?dim-passed+1:0;
   const todaySpend=isCurMonth()?c.mt.filter(t=>t.date_key===todayKey()).reduce((s,t)=>s+t.amount,0):0;
   const avg=elapsed?c.spendTx/elapsed:0;
   const perDay=remain?Math.max(c.left,0)/remain:0;
 
-  const upcoming=items.filter(i=>i.kind!=='income'&&i.pay_day).map(i=>({...i})).sort((a,b)=>a.pay_day-b.pay_day);
-  const upShow=isCurMonth()?upcoming.filter(i=>i.pay_day>=NOW.getDate()):upcoming;
+  const upcoming=items.filter(i=>i.kind!=='income'&&i.pay_day).map(i=>({...i,when:dayInCycle(i.pay_day)})).sort((a,b)=>a.when-b.when);
+  const upShow=isCurMonth()?upcoming.filter(i=>i.when>=today0):upcoming;
   const recent=c.mt.slice(0,5);
 
   $('pg-home').innerHTML=`
   <div class="home-grid"><div>
     <div class="hero">
-      <div class="hero-l">${M+1}월에 남은 돈</div>
+      <div class="hero-l">이번 달에 남은 돈 <span style="opacity:.7">(${cycLabel()})</span></div>
       <div class="hero-v num${c.left<0?' neg':''}">${won(c.left)}</div>
       <div class="hero-s">수입에서 고정지출, 저금·투자, 쓴 돈을 뺀 금액이에요</div>
       <div class="stack">
@@ -433,7 +451,7 @@ function renderHome(){
     ${accountCard()}
     <div class="card">
       <div class="card-h"><div class="card-t">${isCurMonth()?'곧 나갈 돈':'매달 나가는 돈'}</div><div class="card-a num">${upShow.length}건</div></div>
-      ${upShow.length?upShow.map(i=>`<div class="row"><span class="dday num">${i.pay_day}일</span><div class="row-m"><div class="row-t">${esc(i.name)}</div><div class="row-s">${KINDS[i.kind].t}${i.bank?' · '+esc(i.bank):''}</div></div><span class="row-v num" style="color:${KINDS[i.kind].c}">${won(i.amount)}</span></div>`).join(''):'<div class="empty">이번 달에 남은 자동이체가 없어요</div>'}
+      ${upShow.length?upShow.map(i=>`<div class="row"><span class="dday num">${md(i.when).replace(/^\d+월 /,'')}</span><div class="row-m"><div class="row-t">${esc(i.name)}</div><div class="row-s">${KINDS[i.kind].t}${i.bank?' · '+esc(i.bank):''}</div></div><span class="row-v num" style="color:${KINDS[i.kind].c}">${won(i.amount)}</span></div>`).join(''):'<div class="empty">다음 월급날까지 남은 자동이체가 없어요</div>'}
     </div>
     <div class="card">
       <div class="card-h"><div class="card-t">최근 내역</div><button class="card-a" data-go="list">전체 보기 ›</button></div>
@@ -471,17 +489,18 @@ function renderList(){
   const keys=Object.keys(groups).sort().reverse();
   let body='';
   if(listMode==='list'){
-    body=`<div class="card">${keys.length?keys.map(k=>{const p=parseKey(k);const tot=groups[k].reduce((s,t)=>s+t.amount,0);return `<div class="day-h"><span>${p.m+1}월 ${p.d}일 (${WD[new Date(p.y,p.m,p.d).getDay()]})</span><span class="num">-${won(tot)}</span></div>${groups[k].map(txRow).join('')}`;}).join(''):'<div class="empty">이 달에는 내역이 없어요</div>'}</div>`;
+    body=`<div class="card">${keys.length?keys.map(k=>{const p=parseKey(k);const tot=groups[k].reduce((s,t)=>s+t.amount,0);return `<div class="day-h"><span>${p.m+1}월 ${p.d}일 (${WD[new Date(p.y,p.m,p.d).getDay()]})</span><span class="num">-${won(tot)}</span></div>${groups[k].map(txRow).join('')}`;}).join(''):'<div class="empty">이 기간에는 내역이 없어요</div>'}</div>`;
   }else{
-    const fd=new Date(Y,M,1).getDay(),dim=new Date(Y,M+1,0).getDate();
-    const daySum={};c.mt.forEach(t=>{const d=parseKey(t.date_key).d;daySum[d]=(daySum[d]||0)+t.amount;});
+    const st0=cycStart(Y,M),fd=st0.getDay(),dim=cycDays();
+    const daySum={};c.mt.forEach(t=>{daySum[t.date_key]=(daySum[t.date_key]||0)+t.amount;});
     let cells=WD.map((w,i)=>`<div class="wd${i===0?' sun':i===6?' sat':''}">${w}</div>`).join('');
     for(let i=0;i<fd;i++)cells+='<div class="d out"></div>';
-    for(let d=1;d<=dim;d++){
-      const wd=(fd+d-1)%7;const k=dKey(Y,M,d);
-      cells+=`<button class="d${k===todayKey()?' today':''}${selDay===k?' sel':''}${wd===0?' sun':wd===6?' sat':''}" data-day="${k}"><span class="n">${d}</span>${daySum[d]?`<span class="a num">${man(daySum[d])}</span>`:''}</button>`;
+    for(let n=0;n<dim;n++){
+      const dt=new Date(st0.getFullYear(),st0.getMonth(),st0.getDate()+n);const wd=dt.getDay();const k=dateKeyOf(dt);const d=dt.getDate();
+      const lab=(n===0||d===1)?`${dt.getMonth()+1}/${d}`:d;
+      cells+=`<button class="d${k===todayKey()?' today':''}${selDay===k?' sel':''}${wd===0?' sun':wd===6?' sat':''}" data-day="${k}"><span class="n">${lab}</span>${daySum[k]?`<span class="a num">${man(daySum[k])}</span>`:''}</button>`;
     }
-    const sel=selDay&&selDay.startsWith(c.k)?selDay:null;
+    const sel=selDay&&selDay>=dateKeyOf(st0)&&selDay<=dateKeyOf(cycEnd(Y,M))?selDay:null;
     const sp=sel?parseKey(sel):null;const st=sel?(groups[sel]||[]):[];
     body=`<div class="list-grid"><div class="card"><div class="cal">${cells}</div></div>
       <div class="card">${sel?`<div class="card-h"><div class="card-t">${sp.m+1}월 ${sp.d}일</div><button class="add-link" id="add-on-day">+ 이 날짜에 추가</button></div>${st.length?st.map(txRow).join(''):'<div class="empty">이 날은 내역이 없어요</div>'}`:'<div class="empty">날짜를 누르면 그날 내역이 나와요</div>'}</div></div>`;
@@ -515,22 +534,23 @@ function renderStats(){
   const yearM=[];for(let m=0;m<12;m++)yearM.push(monthCalc(Y,m).spend);
   const active=yearM.filter(v=>v>0);const yTot=yearM.reduce((s,v)=>s+v,0);
   const topM=yearM.indexOf(Math.max(...yearM));
-  const yearTx=txs.filter(t=>t.year_month.startsWith(Y+'-'));
+  const yearTx=txs.filter(t=>cycleOf(new Date(parseKey(t.date_key).y,parseKey(t.date_key).m,parseKey(t.date_key).d)).y===Y);
   const yCat={};yearTx.forEach(t=>yCat[t.category]=(yCat[t.category]||0)+t.amount);
   const yEnt=Object.entries(yCat).sort((a,b)=>b[1]-a[1]);const yCatTot=yEnt.reduce((s,[,a])=>s+a,0);
   const saveRate=c.income?((c.saving+c.invest)/c.income*100):0;
 
   $('pg-stats').innerHTML=`<div class="stats-grid"><div>
     <div class="card">
-      <div class="card-h"><div class="card-t">${M+1}월에 쓴 돈</div>${p.spend||c.spend?`<span class="diff ${diff>0?'up':'down'} num">지난달보다 ${diff>0?'▲':'▼'} ${won(Math.abs(diff))}</span>`:''}</div>
+      <div class="card-h"><div class="card-t">이번 달에 쓴 돈</div>${p.spend||c.spend?`<span class="diff ${diff>0?'up':'down'} num">지난달보다 ${diff>0?'▲':'▼'} ${won(Math.abs(diff))}</span>`:''}</div>
+      <div class="sub" style="font-size:12px;margin:-6px 0 12px">${cycLabel()}</div>
       ${ent.length?`<div class="donut-wrap"><div class="donut">${donutSvg(ent,c.spendTx)}<div class="c"><b class="num">${man(c.spendTx)}</b><span>${ent.length}개 카테고리</span></div></div>
       <div style="flex:1;min-width:0">${ent.slice(0,4).map(([n,a])=>`<div style="display:flex;align-items:center;gap:6px;font-size:13px;margin-bottom:6px"><i style="width:8px;height:8px;border-radius:50%;background:${catColor(n)};display:inline-block"></i><span style="flex:1">${esc(n)}</span><b class="num">${(a/c.spendTx*100).toFixed(0)}%</b></div>`).join('')}</div></div>
       ${catBars(ent,c.spendTx)}`:'<div class="empty">이 달에는 내역이 없어요</div>'}
       ${c.card?`<div class="sum-line"><span>카드값 (카테고리 없이 합산)</span><b class="num">${won(c.card)}</b></div>`:''}
     </div>
     <div class="card">
-      <div class="card-h"><div class="card-t">최근 6개월</div><div class="card-a">카드값 포함</div></div>
-      <div class="trend">${trend.map(t=>`<div class="col${t.y===Y&&t.m===M?' on':''}" data-ym="${t.y}-${t.m}"><span class="v num">${t.v?man(t.v):''}</span><div class="bar" style="height:${t.v?Math.max(4,t.v/tMax*100):2}%"></div><span class="m">${t.m+1}월</span></div>`).join('')}</div>
+      <div class="card-h"><div class="card-t">최근 6개월</div><div class="card-a">${payDay()===1?'카드값 포함':'월급날 기준 · 카드값 포함'}</div></div>
+      <div class="trend">${trend.map(t=>`<div class="col${t.y===Y&&t.m===M?' on':''}" data-ym="${t.y}-${t.m}"><span class="v num">${t.v?man(t.v):''}</span><div class="bar" style="height:${t.v?Math.max(4,t.v/tMax*100):2}%"></div><span class="m">${payDay()===1?(t.m+1)+'월':(t.m+1)+'/'+cycStart(t.y,t.m).getDate()}</span></div>`).join('')}</div>
     </div>
   </div><div>
     <div class="card">
@@ -556,7 +576,7 @@ function renderSet(){
     return `<div class="card"><div class="set-h"><div class="card-t">${KINDS[k].t}</div><button class="add-link" data-additem="${k}">+ 추가</button></div>
     ${list.length?list.map(i=>`<button class="row" data-item="${i.id}"><div class="row-m"><div class="row-t">${esc(i.name)}</div><div class="row-s">${i.pay_day?`<span class="tag">${i.pay_day}일</span>`:''}${i.bank?`<span class="tag bank">${esc(i.bank)}</span>`:''}</div></div><span class="row-v num" style="color:${KINDS[k].c}">${won(i.amount)}</span></button>`).join(''):'<div class="empty">아직 없어요</div>'}
     <div class="sum-line"><span>월 합계</span><b class="num">${won(tot)}</b></div></div>`;};
-  $('pg-set').innerHTML=`<div class="set-grid"><div>${sec('income')}${sec('fixed')}</div><div>${sec('saving')}${sec('invest')}
+  $('pg-set').innerHTML=`<div class="set-grid"><div><p class="help" style="margin:0 2px 10px">한 달은 수입에 적은 날짜(월급날)부터 다음 월급날 전날까지로 계산해요. 지금은 매달 ${payDay()}일부터예요.</p>${sec('income')}${sec('fixed')}</div><div>${sec('saving')}${sec('invest')}
     <div class="card"><div class="set-h"><div class="card-t">카테고리</div><button class="add-link" id="add-cat">+ 추가</button></div>
       <div class="cat-list" style="margin-top:8px">${cats.map(c=>`<button data-cat="${c.id}"><i style="background:${c.color}"></i>${esc(c.name)}</button>`).join('')}</div></div>
     <div class="card"><div class="card-t" style="margin-bottom:8px">앱으로 설치하기</div>
@@ -591,7 +611,7 @@ function moneyInput(el){el.addEventListener('input',()=>{const v=digits(el.value
 
 function openTx(t,dateKey){
   const edit=!!t;
-  const dk=t?t.date_key:(dateKey||(isCurMonth()?todayKey():dKey(Y,M,1)));
+  const dk=t?t.date_key:(dateKey||(isCurMonth()?todayKey():dateKeyOf(cycStart(Y,M))));
   let cat=t?t.category:(cats[0]||{}).name||'기타';
   openSheet(`<h2>${edit?'내역 고치기':'지출 추가'}</h2>
     <input class="amt-in num" id="tx-amt" inputmode="numeric" placeholder="₩0" value="${t?t.amount.toLocaleString('ko-KR'):''}" />
@@ -685,14 +705,14 @@ function go(t){
   window.scrollTo(0,0);renderAll();
 }
 function renderAll(){
-  $('m-title').textContent=`${Y}년 ${M+1}월`;
+  $('m-title').textContent=cycLabel();$('m-title').classList.toggle('cyc',payDay()!==1);
   $('m-today').classList.toggle('hidden',isCurMonth());
   ({home:renderHome,list:renderList,stats:renderStats,set:renderSet})[tab]();
 }
 function shiftMonth(d){const n=new Date(Y,M+d,1);Y=n.getFullYear();M=n.getMonth();selDay=null;renderAll();}
 $('m-prev').onclick=()=>shiftMonth(-1);
 $('m-next').onclick=()=>shiftMonth(1);
-$('m-today').onclick=()=>{Y=NOW.getFullYear();M=NOW.getMonth();selDay=null;renderAll();};
+$('m-today').onclick=()=>{const c=curCycle();Y=c.y;M=c.m;selDay=null;renderAll();};
 document.querySelectorAll('.tabbar button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
 $('fab').onclick=()=>openTx(null,listMode==='cal'&&tab==='list'&&selDay?selDay:null);
 
@@ -753,6 +773,7 @@ $('login-form').onsubmit=async e=>{
 async function start(){
   $('login').classList.add('hidden');$('app').classList.remove('hidden');
   try{await loadAll();}catch(_){}
+  const cc=curCycle();Y=cc.y;M=cc.m;
   renderAll();
 }
 function showLogin(){$('app').classList.add('hidden');$('login').classList.remove('hidden');setLoginMode(loginMode==='reset'?'reset':'login');}
@@ -774,7 +795,7 @@ async function init(){
 }
 function loadDemo(){
   cats=[['외식','#f87171'],['배달','#fb923c'],['카페','#facc15'],['교통','#34d399'],['생필품','#60a5fa'],['기타','#94a3b8']].map(([name,color],i)=>({id:i+1,name,color,sort:i}));
-  items=[{id:1,kind:'income',name:'월급',amount:2500000,pay_day:25},{id:2,kind:'fixed',name:'월세',amount:500000,pay_day:5,bank:'예시은행'},{id:3,kind:'fixed',name:'통신비',amount:50000,pay_day:20,bank:'예시카드'},{id:4,kind:'saving',name:'적금',amount:300000,pay_day:10,bank:'예시은행'},{id:5,kind:'invest',name:'펀드',amount:200000,pay_day:15}];
+  items=[{id:1,kind:'income',name:'월급',amount:2500000,pay_day:10},{id:2,kind:'fixed',name:'월세',amount:500000,pay_day:5,bank:'예시은행'},{id:3,kind:'fixed',name:'통신비',amount:50000,pay_day:20,bank:'예시카드'},{id:4,kind:'saving',name:'적금',amount:300000,pay_day:10,bank:'예시은행'},{id:5,kind:'invest',name:'펀드',amount:200000,pay_day:15}];
   txs=[];let id=1;const c=['외식','배달','카페','교통','생필품','기타'];
   for(let mm=0;mm<6;mm++){const d=new Date(NOW.getFullYear(),NOW.getMonth()-mm,1);const dim=mm===0?NOW.getDate():new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
     for(let k=0;k<14;k++){const day=1+((k*7+mm*3)%dim);const key=dKey(d.getFullYear(),d.getMonth(),day);const cat=c[(k+mm)%c.length];txs.push({id:id++,date:key,date_key:key,year_month:key.slice(0,7),category:cat,description:cat,amount:(3+((k*13+mm*7)%20))*1000});}}
