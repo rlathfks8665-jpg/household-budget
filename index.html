@@ -451,7 +451,7 @@ function renderHome(){
     ${accountCard()}
     <div class="card">
       <div class="card-h"><div class="card-t">${isCurMonth()?'곧 나갈 돈':'매달 나가는 돈'}</div><div class="card-a num">${upShow.length}건</div></div>
-      ${upShow.length?upShow.map(i=>`<div class="row"><span class="dday num">${md(i.when).replace(/^\d+월 /,'')}</span><div class="row-m"><div class="row-t">${esc(i.name)}</div><div class="row-s">${KINDS[i.kind].t}${i.bank?' · '+esc(i.bank):''}</div></div><span class="row-v num" style="color:${KINDS[i.kind].c}">${won(i.amount)}</span></div>`).join(''):'<div class="empty">다음 월급날까지 남은 자동이체가 없어요</div>'}
+      ${upShow.length?upShow.map(i=>`<div class="row"><span class="dday num">${i.when.getMonth()===M?i.when.getDate()+'일':md(i.when)}</span><div class="row-m"><div class="row-t">${esc(i.name)}</div><div class="row-s">${KINDS[i.kind].t}${i.bank?' · '+esc(i.bank):''}</div></div><span class="row-v num" style="color:${KINDS[i.kind].c}">${won(i.amount)}</span></div>`).join(''):'<div class="empty">다음 월급날까지 남은 자동이체가 없어요</div>'}
     </div>
     <div class="card">
       <div class="card-h"><div class="card-t">최근 내역</div><button class="card-a" data-go="list">전체 보기 ›</button></div>
