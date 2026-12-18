@@ -106,6 +106,19 @@ main{padding:4px 16px 0;max-width:1080px;margin:0 auto;}
 .tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 6px;border-radius:6px;margin-right:4px;background:#eff6ff;color:#3b82f6;}
 .tag.bank{background:#fff7ed;color:#c2410c;}
 .dday{font-size:12px;font-weight:700;color:var(--blue);min-width:44px;}
+.acct{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;}
+.acct:last-child{margin-bottom:0;}
+.acct.none{border-style:dashed;background:#fafbfc;}
+.acct-h{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.acct-n{font-weight:700;font-size:15px;}
+.acct-v{font-weight:800;font-size:17px;letter-spacing:-.02em;}
+.acct-s{font-size:12px;color:var(--sub);margin-top:3px;}
+.acct-s b{color:var(--red);font-weight:700;}
+.acct-list{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px;}
+.acct-list span{font-size:12px;background:#f4f5f7;border-radius:7px;padding:3px 7px;color:var(--sub);}
+.acct.done{opacity:.55;}
+.acct-check{width:22px;height:22px;border-radius:7px;border:2px solid var(--line)!important;display:inline-flex;align-items:center;justify-content:center;font-size:13px;color:#fff;flex-shrink:0;}
+.acct.done .acct-check{background:var(--green);border-color:var(--green)!important;}
 
 /* 내역 */
 .seg{display:inline-flex;background:#e9eaee;border-radius:12px;padding:3px;margin-bottom:12px;}
@@ -328,6 +341,40 @@ function monthCalc(y=Y,m=M){
 }
 
 // ── 화면: 홈 ──
+// 통장·카드별로 매달 넣어둘 돈
+function accountGroups(){
+  const g={};
+  items.filter(i=>i.kind!=='income'&&i.amount>0).forEach(i=>{
+    const k=(i.bank||'').trim()||'__none';
+    (g[k]=g[k]||{name:k,items:[],total:0,first:null}).items.push(i);
+    g[k].total+=i.amount;
+    if(i.pay_day&&(g[k].first===null||i.pay_day<g[k].first))g[k].first=i.pay_day;
+  });
+  Object.values(g).forEach(x=>x.items.sort((a,b)=>(a.pay_day||99)-(b.pay_day||99)));
+  return Object.values(g).sort((a,b)=>a.name==='__none'?1:b.name==='__none'?-1:(a.first||99)-(b.first||99));
+}
+const doneKey=()=>'gagyebu-transfer-'+ymKey(Y,M);
+function transferDone(){try{return JSON.parse(localStorage.getItem(doneKey())||'[]');}catch(_){return [];}}
+function toggleTransfer(name){const d=transferDone();const i=d.indexOf(name);if(i<0)d.push(name);else d.splice(i,1);localStorage.setItem(doneKey(),JSON.stringify(d));renderAll();}
+function accountCard(){
+  const gs=accountGroups();if(!gs.length)return '';
+  const done=transferDone();
+  const real=gs.filter(x=>x.name!=='__none');const totalAll=real.reduce((s,x)=>s+x.total,0);
+  return `<div class="card">
+    <div class="card-h"><div class="card-t">통장·카드별로 넣어둘 돈</div><div class="card-a num">${M+1}월</div></div>
+    ${gs.map(x=>{const none=x.name==='__none';const isDone=!none&&done.includes(x.name);
+      return `<div class="acct${none?' none':''}${isDone?' done':''}">
+        <div class="acct-h">
+          ${none?'':`<button class="acct-check" data-acct="${esc(x.name)}" aria-label="이체 완료 표시">${isDone?'✓':''}</button>`}
+          <div style="flex:1;min-width:0"><div class="acct-n">${none?'어디서 나가는지 아직 안 정한 것':esc(x.name)}</div>
+          <div class="acct-s">${none?'설정에서 은행·카드를 정하면 위로 묶여요':(x.first?`<b>${x.first}일 전까지</b> 넣어두기`:'날짜 미정')+` · ${x.items.length}건`}</div></div>
+          <div class="acct-v num">${won(x.total)}</div>
+        </div>
+        <div class="acct-list">${x.items.map(i=>`<span>${i.pay_day?i.pay_day+'일 ':''}${esc(i.name)} ${man(i.amount)}</span>`).join('')}</div>
+      </div>`;}).join('')}
+    ${real.length>1?`<div class="sum-line"><span>정해진 곳 합계</span><b class="num">${won(totalAll)}</b></div>`:''}
+  </div>`;
+}
 function renderHome(){
   const c=monthCalc();
   const base=Math.max(c.income,c.fixed+c.saving+c.invest+c.spend,1);
@@ -383,6 +430,7 @@ function renderHome(){
       </form>
     </div>
   </div><div>
+    ${accountCard()}
     <div class="card">
       <div class="card-h"><div class="card-t">${isCurMonth()?'곧 나갈 돈':'매달 나가는 돈'}</div><div class="card-a num">${upShow.length}건</div></div>
       ${upShow.length?upShow.map(i=>`<div class="row"><span class="dday num">${i.pay_day}일</span><div class="row-m"><div class="row-t">${esc(i.name)}</div><div class="row-s">${KINDS[i.kind].t}${i.bank?' · '+esc(i.bank):''}</div></div><span class="row-v num" style="color:${KINDS[i.kind].c}">${won(i.amount)}</span></div>`).join(''):'<div class="empty">이번 달에 남은 자동이체가 없어요</div>'}
@@ -394,6 +442,7 @@ function renderHome(){
   </div></div>`;
   $('cardbill').onsubmit=saveCard;
   bindRows($('pg-home'));
+  $('pg-home').querySelectorAll('[data-acct]').forEach(b=>b.onclick=()=>toggleTransfer(b.dataset.acct));
 }
 function txRow(t){
   const p=parseKey(t.date_key);const col=catColor(t.category);
@@ -576,9 +625,12 @@ function openItem(it,kind){
     <label class="field"><span>이름</span><input id="it-name" value="${esc(it?it.name:'')}" placeholder="예: 월세" /></label>
     <label class="field"><span>금액</span><input id="it-amt" inputmode="numeric" value="${it?it.amount.toLocaleString('ko-KR'):''}" placeholder="₩0" /></label>
     <div class="two"><label class="field"><span>매달 나가는 날</span><input id="it-day" type="number" min="1" max="31" inputmode="numeric" value="${it&&it.pay_day?it.pay_day:''}" placeholder="선택" /></label>
-    <label class="field"><span>은행·카드</span><input id="it-bank" value="${esc(it&&it.bank?it.bank:'')}" placeholder="선택" /></label></div>
+    <label class="field"><span>어디서 나가요?</span><input id="it-bank" list="bank-list" value="${esc(it&&it.bank?it.bank:'')}" placeholder="예: 부산은행" /></label></div>
+    <datalist id="bank-list">${[...new Set(items.map(i=>i.bank).filter(Boolean))].map(b=>`<option value="${esc(b)}"></option>`).join('')}</datalist>
+    ${[...new Set(items.map(i=>i.bank).filter(Boolean))].length?`<div class="cat-pick" id="bank-chips" style="margin-top:-4px">${[...new Set(items.map(i=>i.bank).filter(Boolean))].map(b=>`<button type="button" data-b="${esc(b)}">${esc(b)}</button>`).join('')}</div>`:''}
     <div class="sheet-actions">${edit?'<button class="btn btn-danger" id="it-del">삭제</button>':''}<button class="btn btn-primary" id="it-save">저장</button></div>`);
   moneyInput($('it-amt'));
+  const bc=$('bank-chips');if(bc)bc.querySelectorAll('button').forEach(b=>b.onclick=()=>{$('it-bank').value=b.dataset.b;});
   $('it-save').onclick=async()=>{
     const name=$('it-name').value.trim();if(!name){toast('이름을 넣어 주세요');return;}
     const day=parseInt($('it-day').value,10);
@@ -722,7 +774,7 @@ async function init(){
 }
 function loadDemo(){
   cats=[['외식','#f87171'],['배달','#fb923c'],['카페','#facc15'],['교통','#34d399'],['생필품','#60a5fa'],['기타','#94a3b8']].map(([name,color],i)=>({id:i+1,name,color,sort:i}));
-  items=[{id:1,kind:'income',name:'월급',amount:2500000,pay_day:25},{id:2,kind:'fixed',name:'월세',amount:500000,pay_day:5,bank:'예시은행'},{id:3,kind:'fixed',name:'통신비',amount:50000,pay_day:20},{id:4,kind:'saving',name:'적금',amount:300000,pay_day:10},{id:5,kind:'invest',name:'펀드',amount:200000,pay_day:15}];
+  items=[{id:1,kind:'income',name:'월급',amount:2500000,pay_day:25},{id:2,kind:'fixed',name:'월세',amount:500000,pay_day:5,bank:'예시은행'},{id:3,kind:'fixed',name:'통신비',amount:50000,pay_day:20,bank:'예시카드'},{id:4,kind:'saving',name:'적금',amount:300000,pay_day:10,bank:'예시은행'},{id:5,kind:'invest',name:'펀드',amount:200000,pay_day:15}];
   txs=[];let id=1;const c=['외식','배달','카페','교통','생필품','기타'];
   for(let mm=0;mm<6;mm++){const d=new Date(NOW.getFullYear(),NOW.getMonth()-mm,1);const dim=mm===0?NOW.getDate():new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
     for(let k=0;k<14;k++){const day=1+((k*7+mm*3)%dim);const key=dKey(d.getFullYear(),d.getMonth(),day);const cat=c[(k+mm)%c.length];txs.push({id:id++,date:key,date_key:key,year_month:key.slice(0,7),category:cat,description:cat,amount:(3+((k*13+mm*7)%20))*1000});}}
