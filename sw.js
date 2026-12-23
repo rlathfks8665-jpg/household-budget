@@ -1,5 +1,5 @@
 // 앱 화면만 저장해 두고, 가계부 데이터는 저장하지 않아요.
-const CACHE = 'gagyebu-v9';
+const CACHE = 'gagyebu-v10';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

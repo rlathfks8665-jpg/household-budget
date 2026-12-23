@@ -248,8 +248,12 @@ main{padding:4px 16px 0;max-width:1080px;margin:0 auto;}
 .acct-h>div:nth-child(2){min-width:0;}
 .living-top>div:first-child{min-width:0;}
 .living-v{word-break:keep-all;}
-#app{padding-bottom:calc(var(--nav-h) + var(--safe-b) + 96px);}
 @media(max-width:420px){.tile-v{font-size:16px;}.hero-v{font-size:30px;}.living-v{font-size:26px;}}
+/* + 버튼을 하단 탭 가운데로 (카드를 가리지 않게) */
+.tab-gap{flex:0 0 76px;}
+.fab{left:50%;right:auto;bottom:calc(var(--safe-b) + 6px);transform:translateX(-50%);width:54px;height:54px;font-size:28px;box-shadow:0 4px 12px rgba(0,0,0,.2);}
+.fab:active{transform:translateX(-50%) scale(.95);}
+@media(min-width:900px){.tab-gap{display:none;}.fab{left:auto;right:32px;bottom:32px;transform:none;}.fab:active{transform:scale(.95);}}
 </style>
 </head>
 <body>
@@ -294,6 +298,7 @@ main{padding:4px 16px 0;max-width:1080px;margin:0 auto;}
   <nav class="tabbar">
     <button data-tab="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</button>
     <button data-tab="list"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>내역</button>
+    <span class="tab-gap" aria-hidden="true"></span>
     <button data-tab="stats"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>통계</button>
     <button data-tab="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>설정</button>
   </nav>
