@@ -234,6 +234,22 @@ main{padding:4px 16px 0;max-width:1080px;margin:0 auto;}
   .sheet .grab{display:none;}
   .demo-badge{bottom:20px;left:236px;}
 }
+
+/* ── 겹침 방지 (iPhone) ── */
+.cardbill input{min-width:0;}
+.cardbill button{flex-shrink:0;white-space:nowrap;}
+.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+.two>*{min-width:0;}
+.field input,.field select{min-width:0;max-width:100%;}
+.field input[type=date]{-webkit-appearance:none;appearance:none;display:block;line-height:46px;text-align:left;}
+.field input[type=date]::-webkit-date-and-time-value{text-align:left;}
+.list-top{flex-wrap:wrap;gap:0 10px;}
+.acct-v,.row-v,.tile-v{white-space:nowrap;}
+.acct-h>div:nth-child(2){min-width:0;}
+.living-top>div:first-child{min-width:0;}
+.living-v{word-break:keep-all;}
+#app{padding-bottom:calc(var(--nav-h) + var(--safe-b) + 96px);}
+@media(max-width:420px){.tile-v{font-size:16px;}.hero-v{font-size:30px;}.living-v{font-size:26px;}}
 </style>
 </head>
 <body>
